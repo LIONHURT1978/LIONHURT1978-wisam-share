@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const state = { mode: 'login', api: localStorage.getItem('wisam_api') || '', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUser: null, peers: new Map(), incoming: new Map(), receiving: new Map(), receiveQueues: new Map() };
+const state = { mode: 'login', api: localStorage.getItem('wisam_api') || 'https://wisam-share-signal.iipswisam.workers.dev', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUser: null, peers: new Map(), incoming: new Map(), receiving: new Map(), receiveQueues: new Map() };
 const CHUNK = 48 * 1024;
 let activeMode = 'login';
 
