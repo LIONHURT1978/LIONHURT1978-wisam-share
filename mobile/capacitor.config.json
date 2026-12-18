@@ -1,0 +1,8 @@
+{
+  "appId": "com.wisam.share",
+  "appName": "WISAM SHARE",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
