@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "build:win": "electron-builder --win nsis --publish never",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check server/src/index.mjs"
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check server/src/index.mjs && node --check mobile/www/app.js"
   },
   "devDependencies": {
     "electron": "^34.0.0",
@@ -36,4 +36,4 @@
       "createStartMenuShortcut": true
     }
   }
-}
+}\n
