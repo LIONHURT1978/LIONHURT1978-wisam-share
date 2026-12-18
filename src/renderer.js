@@ -31,7 +31,11 @@ async function authAction() {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password })
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'تعذر إكمال العملية');
+    if (!response.ok) {
+      const message = data.error || 'تعذر إكمال العملية';
+      const detail = data.detail ? ' — تفاصيل الخادم: ' + String(data.detail).slice(0, 240) : '';
+      throw new Error(message + detail);
+    }
     state.api = api; state.token = data.token; state.user = data.user;
     localStorage.setItem('wisam_api', api); localStorage.setItem('wisam_token', data.token); localStorage.setItem('wisam_user', JSON.stringify(data.user));
     enterApp();
