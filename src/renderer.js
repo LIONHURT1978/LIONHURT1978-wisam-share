@@ -210,7 +210,13 @@ async function startRequest() {
   try {
     const response = await fetch(state.api + '/api/transfers', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + state.token }, body: JSON.stringify({ recipient: recipients[0], files: state.files.map(({name,size})=>({name,size})) }) });
     const data = await response.json(); if (!response.ok) throw new Error(data.error || 'تعذر إنشاء طلبات الإرسال');
-    const chosen = state.selectedUsers.get(recipients[0]);\n    if (chosen && !state.savedRecipients.some(x => x.id === chosen.id)) { state.savedRecipients.unshift({ id: chosen.id, username: chosen.username }); persistSavedRecipients(); renderSavedRecipients(); }\n    $('transferStatus').textContent = 'تم تسجيل طلب الإرسال إلى المستلم المحدد.';
+    const chosen = state.selectedUsers.get(recipients[0]);
+    if (chosen && !state.savedRecipients.some(x => x.id === chosen.id)) {
+      state.savedRecipients.unshift({ id: chosen.id, username: chosen.username });
+      persistSavedRecipients();
+      renderSavedRecipients();
+    }
+    $('transferStatus').textContent = 'تم تسجيل طلب الإرسال إلى المستلم المحدد.';
     setActivity('طلبات الإرسال محفوظة. ستبدأ عملية النقل عند اتصال المستلمين وموافقتهم، بشرط بقاء الملفات متاحة على جهاز المرسل.');
   } catch (error) { setActivity(error.message); }
 }
