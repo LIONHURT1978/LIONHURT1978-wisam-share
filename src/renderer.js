@@ -133,7 +133,11 @@ function configureChannel(channel, userId, username, sender) {
     setActivity('تم إنشاء اتصال مباشر مشفر مع @' + username + '.');
     if (sender) sendFiles(channel).catch(err => setActivity('تعذر إرسال الملفات: ' + err.message));
   };
-  channel.onmessage = event => {\n    const previous = state.receiveQueues.get(userId) || Promise.resolve();\n    const next = previous.then(() => receiveData(event.data, userId, username)).catch(err => setActivity('خطأ في الاستلام: ' + err.message));\n    state.receiveQueues.set(userId, next);\n  };
+  channel.onmessage = event => {
+    const previous = state.receiveQueues.get(userId) || Promise.resolve();
+    const next = previous.then(() => receiveData(event.data, userId, username)).catch(err => setActivity('خطأ في الاستلام: ' + err.message));
+    state.receiveQueues.set(userId, next);
+  };
   channel.onerror = () => setActivity('حدث خطأ في قناة نقل الملفات.');
   channel.onclose = () => setActivity('انتهى الاتصال مع @' + username + '.');
 }
