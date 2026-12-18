@@ -26,8 +26,41 @@ $("files").onchange=e=>{S.files=Array.from(e.target.files||[]);$("picked").textC
 $("send").onclick=()=>{if(!S.selected)return activity("ابحث عن المستلم واختره أولاً.");if(!S.files.length)return activity("اختر ملفاً واحداً على الأقل.");try{signal({type:"request",to:S.selected.id,files:S.files.map(f=>({name:f.name,size:f.size}))});$("transferMsg").textContent="تم إرسال الطلب إلى @"+S.selected.username+"، بانتظار الموافقة."}catch(e){activity(e.message)}};
 function peer(id,name,initiator){const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});const p={pc,name,ch:null,ice:[]};S.peers.set(id,p);pc.onicecandidate=e=>{if(e.candidate)signal({type:"ice",to:id,candidate:e.candidate})};pc.onconnectionstatechange=()=>activity("اتصال @"+name+": "+pc.connectionState);if(initiator){p.ch=pc.createDataChannel("wisam-files",{ordered:true});setupChannel(p.ch,id,name,true)}else pc.ondatachannel=e=>{p.ch=e.channel;setupChannel(e.channel,id,name,false)};return p}
 function setupChannel(ch,id,name,sender){ch.binaryType="arraybuffer";ch.onopen=()=>{activity("تم الاتصال مباشرة مع @"+name);if(sender)sendFiles(ch).catch(e=>activity("فشل الإرسال: "+e.message))};ch.onmessage=e=>receive(e.data,id,name).catch(x=>activity("خطأ استلام: "+x.message));ch.onclose=()=>activity("انتهى الاتصال مع @"+name)}
-async function sendFiles(ch){let total=S.files.reduce((n,f)=>n+f.size,0),sent=0;for(const f of S.files){ch.send(JSON.stringify({kind:"start",name:f.name,size:f.size,type:f.type}));for(let off=0;off<f.size;off+=CHUNK){while(ch.bufferedAmount>1024*1024)await new Promise(r=>setTimeout(r,30));const a=await f.slice(off,off+CHUNK).arrayBuffer();ch.send(a);sent+=a.byteLength;$("bar").style.width=(total?Math.round(sent/total*100):100)+"%";$("transferMsg").textContent="جارٍ الإرسال "+(total?Math.round(sent/total*100):100)+"%"}ch.send(JSON.stringify({kind:"end"}))}activity("اكتمل إرسال الملفات.");$("transferMsg").textContent="اكتمل الإرسال."}
-async function receive(data,id,name){let t=S.receiving.get(id);if(typeof data==="string"){const p=JSON.parse(data);if(p.kind==="start"){S.receiving.set(id,{name:p.name,size:p.size,chunks:[],got:0,type:p.type||"application/octet-stream"});activity("جارٍ استلام "+p.name+" من @"+name)}else if(p.kind==="end"&&t){const blob=new Blob(t.chunks,{type:t.type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=t.name;a.className="received-link";a.textContent="حفظ الملف المستلم: "+t.name;$("received").append(a);a.click();S.receiving.delete(id);activity("اكتمل استلام "+t.name+". اضغط رابط الحفظ إذا لم يبدأ التنزيل تلقائياً.");$("transferMsg").textContent="تم استلام "+t.name}return}if(t){t.chunks.push(data);t.got+=data.byteLength;$("bar").style.width=(t.size?Math.round(t.got/t.size*100):100)+"%"}}
+async function sendFiles(ch){let total=S.files.reduce((n,f)=>n+f.size,0),sent=0;for(const f of S.files){ch.send(JSON.stringify({kind:"file-start",name:f.name,size:f.size,type:f.type}));for(let off=0;off<f.size;off+=CHUNK){while(ch.bufferedAmount>1024*1024)await new Promise(r=>setTimeout(r,30));const a=await f.slice(off,off+CHUNK).arrayBuffer();ch.send(a);sent+=a.byteLength;$("bar").style.width=(total?Math.round(sent/total*100):100)+"%";$("transferMsg").textContent="جارٍ الإرسال "+(total?Math.round(sent/total*100):100)+"%"}ch.send(JSON.stringify({kind:"file-end",name:f.name}))}activity("اكتمل إرسال الملفات.");$("transferMsg").textContent="اكتمل الإرسال."}
+function toBase64(buffer){const bytes=new Uint8Array(buffer);let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));return btoa(binary)}
+async function receive(data,id,name){
+ let t=S.receiving.get(id);
+ if(typeof data==="string"){
+  const p=JSON.parse(data);
+  if(p.kind==="file-start"||p.kind==="start"){
+   const mime=p.type||"application/octet-stream";let nativeId=null;
+   if(window.AndroidGallery&&typeof window.AndroidGallery.begin==="function"){
+    nativeId=window.AndroidGallery.begin(p.name,mime);
+    if(!nativeId||nativeId.startsWith("ERROR:"))throw Error(nativeId||"تعذر إنشاء ملف في الهاتف");
+   }
+   S.receiving.set(id,{id:nativeId,name:p.name,size:p.size,chunks:[],got:0,type:mime});
+   activity("جارٍ استلام "+p.name+" من @"+name);$("transferMsg").textContent="جارٍ استلام "+p.name;
+  }else if((p.kind==="file-end"||p.kind==="end")&&t){
+   if(t.id&&window.AndroidGallery){
+    const result=window.AndroidGallery.finish(t.id);if(result&&String(result).startsWith("ERROR:"))throw Error(result);
+    activity("تم حفظ الملف في Pictures/WISAM SHARE: "+t.name);
+   }else{
+    const blob=new Blob(t.chunks,{type:t.type}),url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=t.name;a.textContent="حفظ الملف المستلم: "+t.name;a.className="received-link";
+    $("received").append(a);a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    activity("اكتمل الاستلام. استخدم رابط الحفظ لتنزيل "+t.name);
+   }
+   S.receiving.delete(id);$("transferMsg").textContent="تم استلام "+t.name+" وحفظه.";$("bar").style.width="100%";
+  }
+  return;
+ }
+ if(!t)return;
+ if(t.id&&window.AndroidGallery){
+  const result=window.AndroidGallery.append(t.id,toBase64(data));if(result&&String(result).startsWith("ERROR:"))throw Error(result);
+ }else t.chunks.push(data);
+ t.got+=data.byteLength;const pct=t.size?Math.min(100,Math.round(t.got/t.size*100)):100;
+ $("bar").style.width=pct+"%";$("transferMsg").textContent="استلام "+t.name+": "+pct+"%";
+}
 async function handle(d){
  if(d.type==="connected"){status(true,"متصل بخادم الإشارات");return}
  if(d.type==="delivery-error"){activity(d.reason||"المستخدم غير متصل");return}
