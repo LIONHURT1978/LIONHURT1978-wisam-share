@@ -166,12 +166,12 @@ async function startTransferPolling() {
       for (const item of outbox) {
         if (!['accepted','connecting'].includes(item.status) || state.seenTransfers.has('sender:' + item.id)) continue;
         if (!state.socket || state.socket.readyState !== WebSocket.OPEN) continue;
-        state.seenTransfers.add('sender:' + item.id);
         const claim = await fetch(state.api + '/api/transfers/claim', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + state.token }, body: JSON.stringify({ id: item.id }) });
         if (!claim.ok) continue;
         const entry = makePeer(item.receiver_id, item.other_username, true);
         const offer = await entry.pc.createOffer(); await entry.pc.setLocalDescription(offer);
         signal({ type: 'offer', to: item.receiver_id, description: entry.pc.localDescription });
+        state.seenTransfers.add('sender:' + item.id);
         $('transferStatus').textContent = 'وافق @' + item.other_username + ' — جارٍ الاتصال والإرسال.';
       }
     } catch (error) { setActivity('تعذر تحديث طلبات الانتظار: ' + error.message); }
