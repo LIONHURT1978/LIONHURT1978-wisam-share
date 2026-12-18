@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const state = { mode: 'login', api: localStorage.getItem('wisam_api') || 'https://wisam-share-signal.iipswisam.workers.dev', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUsers: new Map(), peers: new Map(), incoming: new Map(), receiving: new Map(), receiveQueues: new Map(), seenTransfers: new Set(), polling: false };
+const state = { mode: 'login', api: localStorage.getItem('wisam_api') || 'https://wisam-share-signal.iipswisam.workers.dev', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUsers: new Map(), peers: new Map(), incoming: new Map(), receiving: new Map(), receiveQueues: new Map(), seenTransfers: new Set(), polling: false, pollTimer: null };
 const CHUNK = 48 * 1024;
 let activeMode = 'login';
 
@@ -52,16 +52,17 @@ function enterApp() {
   startTransferPolling();
 }
 function logout() {
-  // End the previous account session completely before showing the login screen.
-  const oldSocket = state.socket;
-  state.socket = null;
+  // Stop polling and close every connection owned by the previous account.
+  if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+  state.polling = false;
+  const oldSocket = state.socket; state.socket = null;
   if (oldSocket) {
     oldSocket.onopen = oldSocket.onclose = oldSocket.onerror = oldSocket.onmessage = null;
     try { oldSocket.close(1000, 'User logged out'); } catch {}
   }
   for (const peer of state.peers.values()) {
     try { peer.channel?.close(); } catch {}
-    try { peer.pc.close(); } catch {}
+    try { peer.pc?.close(); } catch {}
   }
   for (const transfer of state.receiving.values()) {
     if (transfer?.id) window.wisam?.cancelReceivedFile?.({ id: transfer.id }).catch?.(() => {});
@@ -70,7 +71,7 @@ function logout() {
   state.files = []; state.peers.clear(); state.incoming.clear();
   state.receiving.clear(); state.receiveQueues.clear();
   localStorage.removeItem('wisam_token'); localStorage.removeItem('wisam_user');
-  // Remove every account-specific value from the visible interface.
+  // Reset the complete send/receive workspace; files already saved on disk remain untouched.
   $('profileName').textContent = '—'; $('welcomeName').textContent = '';
   $('searchInput').value = ''; $('usersList').textContent = 'ابدأ بكتابة اسم مستخدم للبحث.';
   $('selected').textContent = 'لم يتم اختيار ملفات بعد';
@@ -177,7 +178,7 @@ async function startTransferPolling() {
     } catch (error) { setActivity('تعذر تحديث طلبات الانتظار: ' + error.message); }
   };
   await poll();
-  setInterval(poll, 5000);
+  state.pollTimer = setInterval(poll, 5000);
 }
 async function startRequest() {
   const recipients = [...state.selectedUsers.keys()];
