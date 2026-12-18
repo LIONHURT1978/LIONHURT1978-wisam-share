@@ -16,7 +16,21 @@ async function auth(){
  try{const r=await fetch(S.api+ (S.mode==="login"?"/api/login":"/api/register"),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username,password})});const d=await r.json();if(!r.ok)throw Error((d.error||"تعذر تسجيل الدخول")+(d.detail?" — "+d.detail:""));S.token=d.token;S.user=d.user;localStorage.setItem("wisam_mobile_api",S.api);localStorage.setItem("wisam_mobile_token",S.token);localStorage.setItem("wisam_mobile_user",JSON.stringify(S.user));enter()}catch(e){msg(e.message,true)}finally{$("authBtn").disabled=false}
 }
 function enter(){$("auth").classList.add("hidden");$("home").classList.remove("hidden");$("logout").classList.remove("hidden");connect();startPolling()}
-function logout(){try{S.socket?.close()}catch{};for(const p of S.peers.values())p.pc.close();S.token="";S.user=null;S.selected.clear();S.seenTransfers.clear();if(S.pollTimer){clearInterval(S.pollTimer);S.pollTimer=null}S.peers.clear();localStorage.removeItem("wisam_mobile_token");localStorage.removeItem("wisam_mobile_user");$("home").classList.add("hidden");$("auth").classList.remove("hidden");$("logout").classList.add("hidden");status(false,"غير متصل")}
+function logout(){
+ const oldSocket=S.socket;S.socket=null;
+ if(oldSocket){oldSocket.onopen=oldSocket.onclose=oldSocket.onerror=oldSocket.onmessage=null;try{oldSocket.close(1000,"User logged out")}catch{}}
+ for(const p of S.peers.values()){try{p.ch?.close()}catch{}try{p.pc?.close()}catch{}}
+ if(S.pollTimer){clearInterval(S.pollTimer);S.pollTimer=null}
+ S.token="";S.user=null;S.selected.clear();S.files=[];S.seenTransfers.clear();
+ S.peers.clear();S.incoming.clear();S.pendingIce.clear();S.receiving.clear();
+ localStorage.removeItem("wisam_mobile_token");localStorage.removeItem("wisam_mobile_user");
+ $("search").value="";$("users").textContent="ابحث عن مستخدم للبدء.";
+ $("files").value="";$("picked").textContent="لم يتم اختيار ملفات";
+ $("transferMsg").textContent="جاهز للإرسال."; $("bar").style.width="0%";
+ $("received").replaceChildren();activity("لم تبدأ أي عملية نقل بعد.");
+ $("home").classList.add("hidden");$("auth").classList.remove("hidden");$("logout").classList.add("hidden");
+ $("password").value="";$("username").value="";status(false,"غير متصل");
+}
 $("logout").onclick=logout;
 function connect(){const u=S.api.replace(/^https:/,"wss:").replace(/^http:/,"ws:")+"/ws?token="+encodeURIComponent(S.token);S.socket=new WebSocket(u);S.socket.onopen=()=>status(true,"متصل بخادم الإشارات");S.socket.onclose=()=>status(false,"انقطع الاتصال");S.socket.onerror=()=>status(false,"تعذر الاتصال");S.socket.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch{return}handle(d).catch(x=>activity("خطأ: "+x.message))}}
 function signal(d){if(!S.socket||S.socket.readyState!==WebSocket.OPEN)throw Error("الاتصال بالخادم غير متاح");S.socket.send(JSON.stringify(d))}
