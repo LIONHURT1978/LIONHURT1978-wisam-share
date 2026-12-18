@@ -6,7 +6,6 @@ compatibility_date = "2026-12-18"
 binding = "DB"
 database_name = "wisam-share-users"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
-migrations_dir = "migrations"
 
 [[durable_objects.bindings]]
 name = "SIGNAL"
