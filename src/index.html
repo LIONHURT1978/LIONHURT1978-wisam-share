@@ -1,21 +1,40 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WISAM SHARE</title><link rel="stylesheet" href="styles.css"></head>
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https: wss:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>WISAM SHARE</title><link rel="stylesheet" href="styles.css">
+</head>
 <body>
-<div class="app">
+<div id="authView" class="auth-wrap">
+  <section class="auth-card">
+    <div class="brand large"><div class="brand-icon">W</div><div><b>WISAM SHARE</b><small>حسابك للاتصال ومشاركة الملفات</small></div></div>
+    <div class="tabs"><button id="loginTab" class="tab active">تسجيل الدخول</button><button id="registerTab" class="tab">إنشاء حساب</button></div>
+    <label>عنوان خادم WISAM SHARE</label><input id="serverUrl" dir="ltr" placeholder="https://your-worker.workers.dev">
+    <label>اسم المستخدم</label><input id="username" autocomplete="username" placeholder="مثال: wisam_2026" dir="ltr">
+    <label>كلمة المرور</label><input id="password" type="password" autocomplete="current-password" placeholder="10 أحرف على الأقل">
+    <button id="authButton" class="primary wide">تسجيل الدخول</button>
+    <p id="authMessage" class="message"></p>
+    <p class="hint">اسم المستخدم من 3 إلى 24 حرفاً إنجليزياً أو رقماً أو _ . كلمة المرور 10 أحرف على الأقل.</p>
+  </section>
+</div>
+<div id="appView" class="app hidden">
   <aside class="sidebar">
     <div class="brand"><div class="brand-icon">W</div><div><b>WISAM SHARE</b><small>مشاركة مباشرة وآمنة</small></div></div>
-    <div class="profile"><div class="avatar">W</div><div><b>ضيف</b><small>غير متصل بالحساب</small></div><span class="dot"></span></div>
-    <nav><button class="active">⌂ <span>الرئيسية</span></button><button>⇧ <span>إرسال الملفات</span></button><button>⇩ <span>الاستلام</span></button><button>♧ <span>جهات الاتصال</span></button><button>◷ <span>سجل النقل</span></button></nav>
-    <div class="side-note"><span class="dot green"></span> النقل المباشر P2P<br><small>لا يوجد تخزين سحابي للملفات</small></div>
+    <div class="profile"><div class="avatar">W</div><div><b id="profileName">—</b><small>حساب نشط</small></div><span class="dot green"></span></div>
+    <nav><button class="active">⌂ <span>الرئيسية</span></button><button id="logoutButton">↪ <span>تسجيل الخروج</span></button></nav>
+    <div class="side-note"><span class="dot green"></span> الملفات لا تحفظ على الخادم<br><small>الإشارات فقط تمر عبر الخادم</small></div>
   </aside>
   <main>
-    <header><div><p class="eyebrow">مساحة مشاركة الملفات</p><h1>مرحباً بك في WISAM SHARE</h1><p class="muted">أرسل ملفاتك مباشرة إلى أصدقائك عبر الإنترنت.</p></div><div class="status"><span class="dot"></span> بانتظار الاتصال</div></header>
-    <section class="hero"><div><span class="tag">نقل مباشر بين الأجهزة</span><h2>ملفاتك تنتقل من جهازك<br>إلى جهاز المستلم مباشرة</h2><p>لا نرفع ملفاتك إلى خادم تخزين. يبدأ النقل بعد قبول المستلم للطلب.</p><button id="chooseFiles" class="primary">＋ اختر ملفات للإرسال</button></div><div class="hero-art"><div class="device">▣<small>جهازك</small></div><div class="transfer">↔<small>اتصال مباشر</small></div><div class="device">▣<small>المستلم</small></div></div></section>
+    <header><div><p class="eyebrow">مساحة مشاركة الملفات</p><h1>مرحباً، <span id="welcomeName"></span></h1><p class="muted">ابحث عن المستخدم ثم أرسل الملفات إليه مباشرة.</p></div><div class="status"><span id="connectionDot" class="dot"></span><span id="connectionText">جارٍ الاتصال...</span></div></header>
+    <section class="hero"><div><span class="tag">نقل مباشر بين الأجهزة</span><h2>ملفاتك تنتقل من جهازك<br>إلى جهاز المستلم مباشرة</h2><p>لا يتم رفع محتوى الملفات إلى خادم الحسابات. يتطلب النقل قبول المستلم.</p><button id="chooseFiles" class="primary">＋ اختر ملفات للإرسال</button></div><div class="hero-art"><div class="device">▣<small>جهازك</small></div><div class="transfer">↔<small>اتصال مشفر</small></div><div class="device">▣<small>المستلم</small></div></div></section>
     <section class="grid">
-      <article class="panel"><div class="panel-head"><h3>إرسال سريع</h3><span>01</span></div><p class="muted">اختر الملفات ثم حدد المستلم وابدأ طلب المشاركة.</p><button id="browse" class="secondary">استعراض الملفات</button><div id="selected" class="selected">لم يتم اختيار ملفات بعد</div></article>
-      <article class="panel"><div class="panel-head"><h3>الاتصال</h3><span>02</span></div><p class="muted">ستظهر حالة اتصال الطرف الآخر هنا عند إعداد خدمة الإشارات.</p><div class="connection"><span class="pulse"></span><b>غير متصل</b></div><small class="muted">يتطلب الإنترنت لدى الطرفين</small></article>
+      <article class="panel"><div class="panel-head"><h3>العثور على مستخدم</h3><span>01</span></div><p class="muted">اكتب اسم المستخدم للبحث في الحسابات المسجلة.</p><div class="search-row"><input id="searchInput" placeholder="اكتب اسم المستخدم..." dir="ltr"><button id="searchButton" class="secondary">بحث</button></div><div id="usersList" class="users-list">ابدأ بكتابة اسم مستخدم للبحث.</div></article>
+      <article class="panel"><div class="panel-head"><h3>الملفات المحددة</h3><span>02</span></div><p class="muted">اختر الملفات أولاً ثم حدد الشخص الذي تريد الإرسال إليه.</p><div id="selected" class="selected">لم يتم اختيار ملفات بعد</div><div id="transferStatus" class="transfer-status">جاهز لاستقبال طلبك</div><div class="progress"><span id="progressBar"></span></div></article>
     </section>
-    <footer>WISAM SHARE <span>•</span> الإصدار التجريبي 0.1.0 <span>•</span> ملفاتك تبقى على أجهزتك</footer>
+    <section class="panel activity"><div class="panel-head"><h3>حالة الاتصال والنقل</h3><span>03</span></div><div id="activityLog" class="activity-log">لم تبدأ أي عملية نقل بعد.</div></section>
+    <footer>WISAM SHARE <span>•</span> الإصدار التجريبي 0.2.0 <span>•</span> النقل عبر WebRTC</footer>
   </main>
-</div><script src="renderer.js"></script></body></html>
+</div>
+<script src="renderer.js"></script>
+</body></html>
