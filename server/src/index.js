@@ -101,6 +101,7 @@ export class SignalHub extends DurableObject {
     }
   }
   webSocketMessage(ws, message) {
+    if (typeof message !== "string" || message.length > 65536) return;
     let data;
     try { data = JSON.parse(message); } catch { return; }
     const sender = ws.deserializeAttachment();
