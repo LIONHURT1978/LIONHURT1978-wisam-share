@@ -77,22 +77,19 @@ export default {
         if (!payload) return json({ error: "انتهت الجلسة، سجل الدخول مجدداً" }, 401);
         if (!env.DB) return json({ error: "قاعدة البيانات غير متاحة" }, 503);
         const body = await request.json();
-        const recipients = [...new Set(Array.isArray(body.recipients) ? body.recipients : [])].filter(id => typeof id === "string" && id !== payload.sub).slice(0, 20);
+        const recipient = typeof body.recipient === "string" ? body.recipient : "";
         const files = Array.isArray(body.files) ? body.files.slice(0, 100) : [];
-        if (!recipients.length || !files.length) return json({ error: "حدد مستلماً واحداً على الأقل وملفاً واحداً على الأقل" }, 400);
+        if (!recipient || recipient === payload.sub || !files.length) return json({ error: "حدد مستلماً واحداً وملفاً واحداً على الأقل" }, 400);
+        if (Array.isArray(body.recipients) && body.recipients.length > 1) return json({ error: "يسمح بإرسال الملفات إلى مستلم واحد فقط في كل طلب" }, 400);
         for (const file of files) {
           if (!file || typeof file.name !== "string" || file.name.length > 240 || !Number.isSafeInteger(file.size) || file.size < 0) return json({ error: "بيانات ملف غير صالحة" }, 400);
         }
-        const rows = await env.DB.prepare("SELECT id FROM users WHERE id IN (" + recipients.map(() => "?").join(",") + ")").bind(...recipients).all();
-        const valid = new Set((rows.results || []).map(row => row.id));
+        const recipientRow = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(recipient).first();
+        if (!recipientRow) return json({ error: "لم يتم العثور على المستلم المحدد" }, 404);
         const now = new Date().toISOString();
-        const statements = recipients.filter(id => valid.has(id)).map(receiverId =>
-          env.DB.prepare("INSERT INTO transfers (id, sender_id, receiver_id, files_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)")
-            .bind(crypto.randomUUID(), payload.sub, receiverId, JSON.stringify(files), now, now)
-        );
-        if (!statements.length) return json({ error: "لم يتم العثور على المستلمين المحددين" }, 404);
-        await env.DB.batch(statements);
-        return json({ ok: true, queued: statements.length, message: "تم حفظ طلبات الإرسال. الملفات نفسها لم تُرفع إلى الخادم." }, 201);
+        await env.DB.prepare("INSERT INTO transfers (id, sender_id, receiver_id, files_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)")
+          .bind(crypto.randomUUID(), payload.sub, recipientRow.id, JSON.stringify(files), now, now).run();
+        return json({ ok: true, queued: 1, message: "تم حفظ طلب الإرسال إلى مستلم واحد. الملفات نفسها لم تُرفع إلى الخادم." }, 201);
       }
       if (url.pathname === "/api/transfers" && request.method === "GET") {
         const payload = await auth(request, env);
