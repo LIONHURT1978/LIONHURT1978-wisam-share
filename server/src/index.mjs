@@ -72,6 +72,63 @@ export default {
         const result = await env.DB.prepare("SELECT id, username FROM users WHERE username LIKE ? AND id != ? ORDER BY username LIMIT 20").bind("%" + q.replace(/[\\%_]/g, "\\$&"), payload.sub).all();
         return json({ users: result.results || [] });
       }
+      if (url.pathname === "/api/transfers" && request.method === "POST") {
+        const payload = await auth(request, env);
+        if (!payload) return json({ error: "انتهت الجلسة، سجل الدخول مجدداً" }, 401);
+        if (!env.DB) return json({ error: "قاعدة البيانات غير متاحة" }, 503);
+        const body = await request.json();
+        const recipients = [...new Set(Array.isArray(body.recipients) ? body.recipients : [])].filter(id => typeof id === "string" && id !== payload.sub).slice(0, 20);
+        const files = Array.isArray(body.files) ? body.files.slice(0, 100) : [];
+        if (!recipients.length || !files.length) return json({ error: "حدد مستلماً واحداً على الأقل وملفاً واحداً على الأقل" }, 400);
+        for (const file of files) {
+          if (!file || typeof file.name !== "string" || file.name.length > 240 || !Number.isSafeInteger(file.size) || file.size < 0) return json({ error: "بيانات ملف غير صالحة" }, 400);
+        }
+        const rows = await env.DB.prepare("SELECT id FROM users WHERE id IN (" + recipients.map(() => "?").join(",") + ")").bind(...recipients).all();
+        const valid = new Set((rows.results || []).map(row => row.id));
+        const now = new Date().toISOString();
+        const statements = recipients.filter(id => valid.has(id)).map(receiverId =>
+          env.DB.prepare("INSERT INTO transfers (id, sender_id, receiver_id, files_json, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)")
+            .bind(crypto.randomUUID(), payload.sub, receiverId, JSON.stringify(files), now, now)
+        );
+        if (!statements.length) return json({ error: "لم يتم العثور على المستلمين المحددين" }, 404);
+        await env.DB.batch(statements);
+        return json({ ok: true, queued: statements.length, message: "تم حفظ طلبات الإرسال. الملفات نفسها لم تُرفع إلى الخادم." }, 201);
+      }
+      if (url.pathname === "/api/transfers" && request.method === "GET") {
+        const payload = await auth(request, env);
+        if (!payload) return json({ error: "انتهت الجلسة، سجل الدخول مجدداً" }, 401);
+        if (!env.DB) return json({ error: "قاعدة البيانات غير متاحة" }, 503);
+        const box = url.searchParams.get("box") === "outbox" ? "outbox" : "inbox";
+        const column = box === "outbox" ? "t.sender_id" : "t.receiver_id";
+        const rows = await env.DB.prepare(
+          "SELECT t.id, t.sender_id, t.receiver_id, t.files_json, t.status, t.created_at, u.username AS other_username " +
+          "FROM transfers t JOIN users u ON u.id = " + (box === "outbox" ? "t.receiver_id" : "t.sender_id") +
+          " WHERE " + column + " = ? AND t.created_at >= datetime('now', '-14 days') " +
+          (box === "inbox" ? "AND t.status IN ('pending','accepted','connecting')" : "AND t.status IN ('pending','accepted','connecting','declined','completed')") +
+          " ORDER BY t.created_at DESC LIMIT 100"
+        ).bind(payload.sub).all();
+        return json({ transfers: (rows.results || []).map(row => ({ ...row, files: JSON.parse(row.files_json || "[]"), files_json: undefined })) });
+      }
+      if (url.pathname === "/api/transfers/respond" && request.method === "POST") {
+        const payload = await auth(request, env);
+        if (!payload) return json({ error: "انتهت الجلسة، سجل الدخول مجدداً" }, 401);
+        const { id, decision } = await request.json();
+        if (typeof id !== "string" || !["accepted", "declined"].includes(decision)) return json({ error: "طلب غير صالح" }, 400);
+        const result = await env.DB.prepare("UPDATE transfers SET status = ?, updated_at = ? WHERE id = ? AND receiver_id = ? AND status = 'pending'")
+          .bind(decision, new Date().toISOString(), id, payload.sub).run();
+        if (!result.meta?.changes) return json({ error: "الطلب غير موجود أو تمت معالجته مسبقاً" }, 409);
+        return json({ ok: true, status: decision });
+      }
+      if (url.pathname === "/api/transfers/claim" && request.method === "POST") {
+        const payload = await auth(request, env);
+        if (!payload) return json({ error: "انتهت الجلسة، سجل الدخول مجدداً" }, 401);
+        const { id } = await request.json();
+        if (typeof id !== "string") return json({ error: "طلب غير صالح" }, 400);
+        const result = await env.DB.prepare("UPDATE transfers SET status = 'connecting', updated_at = ? WHERE id = ? AND sender_id = ? AND status = 'accepted'")
+          .bind(new Date().toISOString(), id, payload.sub).run();
+        if (!result.meta?.changes) return json({ error: "لم تتم الموافقة على الطلب أو تمت معالجته" }, 409);
+        return json({ ok: true });
+      }
       if (url.pathname === "/ws") {
         if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "WebSocket upgrade required" }, 426);
         const payload = await verifyToken(url.searchParams.get("token") || "", env.AUTH_SECRET);
