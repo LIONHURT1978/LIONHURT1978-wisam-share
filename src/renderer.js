@@ -143,7 +143,7 @@ $('sendRequest').addEventListener('click', startRequest);
 async function apiTransfers(box) {
   const response = await fetch(state.api + '/api/transfers?box=' + box, { headers: { authorization: 'Bearer ' + state.token } });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'تعذر تحديث قائمة طلبات الإرسال');
+  if (!response.ok) throw new Error((data.error || 'تعذر تحديث قائمة طلبات الإرسال') + (data.detail ? ' — تفاصيل: ' + String(data.detail).slice(0, 220) : ''));
   return data.transfers || [];
 }
 async function startTransferPolling() {
