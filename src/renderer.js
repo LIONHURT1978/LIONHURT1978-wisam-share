@@ -114,12 +114,12 @@ async function searchUsers() {
     for (const user of data.users) {
       const row = document.createElement('div'); row.className = 'user-row';
       const label = document.createElement('span'); label.textContent = '@' + user.username;
-      const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.setAttribute('aria-label', 'اختيار @' + user.username);
+      const checkbox = document.createElement('input'); checkbox.type = 'radio'; checkbox.name = 'transfer-recipient'; checkbox.setAttribute('aria-label', 'اختيار @' + user.username);
       checkbox.checked = state.selectedUsers.has(user.id);
       checkbox.addEventListener('change', () => {
-        if (checkbox.checked) state.selectedUsers.set(user.id, user); else state.selectedUsers.delete(user.id);
-        row.classList.toggle('chosen', checkbox.checked);
-        setActivity('تم تحديد ' + state.selectedUsers.size + ' مستلم/مستلمين.');
+        if (checkbox.checked) { state.selectedUsers.clear(); state.selectedUsers.set(user.id, user); }
+        document.querySelectorAll('#usersList .user-row').forEach(item => item.classList.toggle('chosen', item.querySelector('input')?.checked));
+        setActivity('المستلم المحدد: @' + user.username + '.');
       });
       row.classList.toggle('chosen', checkbox.checked);
       row.append(label, checkbox); $('usersList').append(row);
@@ -182,12 +182,12 @@ async function startTransferPolling() {
 }
 async function startRequest() {
   const recipients = [...state.selectedUsers.keys()];
-  if (!recipients.length) return setActivity('حدد مستلماً واحداً أو أكثر من نتائج البحث.');
+  if (recipients.length !== 1) return setActivity('حدد مستلماً واحداً فقط من نتائج البحث.');
   if (!state.files.length) return setActivity('اختر ملفاً واحداً على الأقل أولاً.');
   try {
-    const response = await fetch(state.api + '/api/transfers', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + state.token }, body: JSON.stringify({ recipients, files: state.files.map(({name,size})=>({name,size})) }) });
+    const response = await fetch(state.api + '/api/transfers', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + state.token }, body: JSON.stringify({ recipient: recipients[0], files: state.files.map(({name,size})=>({name,size})) }) });
     const data = await response.json(); if (!response.ok) throw new Error(data.error || 'تعذر إنشاء طلبات الإرسال');
-    $('transferStatus').textContent = 'تم تسجيل الطلبات إلى ' + data.queued + ' مستلم/مستلمين.';
+    $('transferStatus').textContent = 'تم تسجيل طلب الإرسال إلى المستلم المحدد.';
     setActivity('طلبات الإرسال محفوظة. ستبدأ عملية النقل عند اتصال المستلمين وموافقتهم، بشرط بقاء الملفات متاحة على جهاز المرسل.');
   } catch (error) { setActivity(error.message); }
 }
