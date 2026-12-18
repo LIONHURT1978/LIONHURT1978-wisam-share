@@ -107,7 +107,7 @@ export default {
           (box === "inbox" ? "AND t.status IN ('pending','accepted','connecting')" : "AND t.status IN ('pending','accepted','connecting','declined','completed')") +
           " ORDER BY t.created_at DESC LIMIT 100"
         ).bind(payload.sub).all();
-        return json({ transfers: (rows.results || []).map(row => ({ ...row, files: JSON.parse(row.files_json || "[]"), files_json: undefined })) });
+        return json({ transfers: (rows.results || []).map(row => { let files = []; try { const parsed = JSON.parse(row.files_json || "[]"); if (Array.isArray(parsed)) files = parsed; } catch {} return { ...row, files, files_json: undefined }; }) });
       }
       if (url.pathname === "/api/transfers/respond" && request.method === "POST") {
         const payload = await auth(request, env);
