@@ -17,6 +17,8 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Validate JavaScript syntax
+        run: npm run check
       - name: Build Windows installer
         run: npm run build:win
       - name: Upload installer
