@@ -32,11 +32,21 @@ async function auth(request, env) {
   const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   return token ? verifyToken(token, env.AUTH_SECRET) : null;
 }
+
+async function ensureTransferSchema(db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS transfers (id TEXT PRIMARY KEY, sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, receiver_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, files_json TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('pending','accepted','declined','connecting','completed','cancelled')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_transfers_receiver_status ON transfers(receiver_id, status, created_at)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS idx_transfers_sender_status ON transfers(sender_id, status, created_at)").run();
+}
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "GET, POST, OPTIONS" } });
     try {
+      if (url.pathname.startsWith("/api/transfers")) {
+        if (!env.DB) return json({ error: "قاعدة البيانات غير متاحة" }, 503);
+        await ensureTransferSchema(env.DB);
+      }
       if (url.pathname === "/api/register" && request.method === "POST") {
         if (!env.DB) return json({ error: "إعداد الخادم ناقص: ربط قاعدة البيانات DB غير موجود في Cloudflare." }, 503);
         if (typeof env.AUTH_SECRET !== "string" || env.AUTH_SECRET.trim().length < 32) return json({ error: "إعداد الخادم ناقص: أضف AUTH_SECRET كـ Secret بطول 32 حرفاً على الأقل في Cloudflare Worker." }, 503);
@@ -139,6 +149,8 @@ export default {
         if (env.DB) {
           try {
             await env.DB.prepare("SELECT id, username, password_hash, password_salt FROM users LIMIT 0").all();
+            await ensureTransferSchema(env.DB);
+            await env.DB.prepare("SELECT id FROM transfers LIMIT 0").all();
             databaseSchema = true;
           } catch (error) {
             databaseError = String(error?.message || error).slice(0, 180);
