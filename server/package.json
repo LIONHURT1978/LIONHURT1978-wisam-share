@@ -1,0 +1,14 @@
+{
+  "name": "wisam-share-signal",
+  "private": true,
+  "version": "1.0.0",
+  "description": "WISAM SHARE accounts and WebRTC signaling Cloudflare Worker",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "node --check src/index.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.55.0"
+  }
+}
