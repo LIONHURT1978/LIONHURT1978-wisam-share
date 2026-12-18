@@ -5,7 +5,7 @@ compatibility_date = "2026-12-18"
 [[d1_databases]]
 binding = "DB"
 database_name = "wisam-share-users"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "2da38cf4-170c-4ab4-8a2b-6e34669e2a37"
 
 [[durable_objects.bindings]]
 name = "SIGNAL"
