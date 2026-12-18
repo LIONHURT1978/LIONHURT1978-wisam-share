@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const state = { mode: 'login', api: localStorage.getItem('wisam_api') || 'https://wisam-share-signal.iipswisam.workers.dev', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUser: null, peers: new Map(), incoming: new Map(), receiving: new Map(), receiveQueues: new Map() };
+const state = { mode: 'login', api: localStorage.getItem('wisam_api') || 'https://wisam-share-signal.iipswisam.workers.dev', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUsers: new Map(), peers: new Map(), incoming: new Map(), receiving: new Map(), receiveQueues: new Map(), seenTransfers: new Set(), polling: false };
 const CHUNK = 48 * 1024;
 let activeMode = 'login';
 
@@ -49,6 +49,7 @@ function enterApp() {
   $('authView').classList.add('hidden'); $('appView').classList.remove('hidden');
   $('profileName').textContent = state.user.username; $('welcomeName').textContent = state.user.username;
   connectSocket();
+  startTransferPolling();
 }
 function logout() {
   // End the previous account session completely before showing the login screen.
@@ -65,7 +66,7 @@ function logout() {
   for (const transfer of state.receiving.values()) {
     if (transfer?.id) window.wisam?.cancelReceivedFile?.({ id: transfer.id }).catch?.(() => {});
   }
-  state.token = ''; state.user = null; state.selectedUser = null;
+  state.token = ''; state.user = null; state.selectedUsers.clear(); state.seenTransfers.clear();
   state.files = []; state.peers.clear(); state.incoming.clear();
   state.receiving.clear(); state.receiveQueues.clear();
   localStorage.removeItem('wisam_token'); localStorage.removeItem('wisam_user');
@@ -112,9 +113,15 @@ async function searchUsers() {
     for (const user of data.users) {
       const row = document.createElement('div'); row.className = 'user-row';
       const label = document.createElement('span'); label.textContent = '@' + user.username;
-      const button = document.createElement('button'); button.className = 'secondary'; button.textContent = 'اختيار';
-      button.addEventListener('click', () => { state.selectedUser = user; document.querySelectorAll('.user-row').forEach(x => x.classList.remove('chosen')); row.classList.add('chosen'); setActivity('المستلم المحدد: @' + user.username + '. اختر الملفات ثم ابدأ الإرسال.'); });
-      row.append(label, button); $('usersList').append(row);
+      const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.setAttribute('aria-label', 'اختيار @' + user.username);
+      checkbox.checked = state.selectedUsers.has(user.id);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) state.selectedUsers.set(user.id, user); else state.selectedUsers.delete(user.id);
+        row.classList.toggle('chosen', checkbox.checked);
+        setActivity('تم تحديد ' + state.selectedUsers.size + ' مستلم/مستلمين.');
+      });
+      row.classList.toggle('chosen', checkbox.checked);
+      row.append(label, checkbox); $('usersList').append(row);
     }
   } catch (error) { $('usersList').textContent = error.message; }
 }
@@ -132,13 +139,53 @@ async function chooseFiles() {
 $('chooseFiles').addEventListener('click', chooseFiles);
 $('sendRequest').addEventListener('click', startRequest);
 
-function startRequest() {
-  if (!state.selectedUser) return setActivity('اختر مستخدماً من نتائج البحث أولاً.');
+async function apiTransfers(box) {
+  const response = await fetch(state.api + '/api/transfers?box=' + box, { headers: { authorization: 'Bearer ' + state.token } });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'تعذر تحديث قائمة طلبات الإرسال');
+  return data.transfers || [];
+}
+async function startTransferPolling() {
+  if (state.polling) return;
+  state.polling = true;
+  const poll = async () => {
+    if (!state.token) return;
+    try {
+      const [inbox, outbox] = await Promise.all([apiTransfers('inbox'), apiTransfers('outbox')]);
+      for (const item of inbox) {
+        if (item.status !== 'pending' || state.seenTransfers.has(item.id)) continue;
+        state.seenTransfers.add(item.id);
+        const files = (item.files || []).map(f => f.name + ' (' + formatBytes(f.size) + ')').join('\\n');
+        const yes = window.confirm('طلب استلام ملفات من @' + item.other_username + ':\\n' + files + '\\n\\nهل توافق؟');
+        const response = await fetch(state.api + '/api/transfers/respond', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + state.token }, body: JSON.stringify({ id: item.id, decision: yes ? 'accepted' : 'declined' }) });
+        if (!response.ok) { state.seenTransfers.delete(item.id); continue; }
+        if (yes) { state.incoming.set(item.sender_id, item); makePeer(item.sender_id, item.other_username, false); setActivity('وافقت على طلب @' + item.other_username + '. بانتظار اتصال المرسل.'); }
+        else setActivity('رفضت طلب المشاركة من @' + item.other_username + '.');
+      }
+      for (const item of outbox) {
+        if (item.status !== 'accepted' || state.seenTransfers.has('sender:' + item.id)) continue;
+        state.seenTransfers.add('sender:' + item.id);
+        const claim = await fetch(state.api + '/api/transfers/claim', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + state.token }, body: JSON.stringify({ id: item.id }) });
+        if (!claim.ok) continue;
+        const entry = makePeer(item.receiver_id, item.other_username, true);
+        const offer = await entry.pc.createOffer(); await entry.pc.setLocalDescription(offer);
+        signal({ type: 'offer', to: item.receiver_id, description: entry.pc.localDescription });
+        $('transferStatus').textContent = 'وافق @' + item.other_username + ' — جارٍ الاتصال والإرسال.';
+      }
+    } catch (error) { setActivity('تعذر تحديث طلبات الانتظار: ' + error.message); }
+  };
+  await poll();
+  setInterval(poll, 5000);
+}
+async function startRequest() {
+  const recipients = [...state.selectedUsers.keys()];
+  if (!recipients.length) return setActivity('حدد مستلماً واحداً أو أكثر من نتائج البحث.');
   if (!state.files.length) return setActivity('اختر ملفاً واحداً على الأقل أولاً.');
   try {
-    signal({ type: 'request', to: state.selectedUser.id, files: state.files.map(({name,size})=>({name,size})) });
-    $('transferStatus').textContent = 'تم إرسال طلب المشاركة إلى @' + state.selectedUser.username;
-    setActivity('بانتظار قبول @' + state.selectedUser.username + ' لطلب استلام الملفات.');
+    const response = await fetch(state.api + '/api/transfers', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + state.token }, body: JSON.stringify({ recipients, files: state.files.map(({name,size})=>({name,size})) }) });
+    const data = await response.json(); if (!response.ok) throw new Error(data.error || 'تعذر إنشاء طلبات الإرسال');
+    $('transferStatus').textContent = 'تم تسجيل الطلبات إلى ' + data.queued + ' مستلم/مستلمين.';
+    setActivity('طلبات الإرسال محفوظة. ستبدأ عملية النقل عند اتصال المستلمين وموافقتهم، بشرط بقاء الملفات متاحة على جهاز المرسل.');
   } catch (error) { setActivity(error.message); }
 }
 
