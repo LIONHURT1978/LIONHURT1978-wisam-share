@@ -153,6 +153,7 @@ async function startTransferPolling() {
     try {
       const [inbox, outbox] = await Promise.all([apiTransfers('inbox'), apiTransfers('outbox')]);
       for (const item of inbox) {
+        if (item.status === 'accepted' || item.status === 'connecting') { if (!state.peers.has(item.sender_id)) makePeer(item.sender_id, item.other_username, false); continue; }
         if (item.status !== 'pending' || state.seenTransfers.has(item.id)) continue;
         state.seenTransfers.add(item.id);
         const files = (item.files || []).map(f => f.name + ' (' + formatBytes(f.size) + ')').join('\\n');
@@ -163,7 +164,8 @@ async function startTransferPolling() {
         else setActivity('رفضت طلب المشاركة من @' + item.other_username + '.');
       }
       for (const item of outbox) {
-        if (item.status !== 'accepted' || state.seenTransfers.has('sender:' + item.id)) continue;
+        if (!['accepted','connecting'].includes(item.status) || state.seenTransfers.has('sender:' + item.id)) continue;
+        if (!state.socket || state.socket.readyState !== WebSocket.OPEN) continue;
         state.seenTransfers.add('sender:' + item.id);
         const claim = await fetch(state.api + '/api/transfers/claim', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + state.token }, body: JSON.stringify({ id: item.id }) });
         if (!claim.ok) continue;
