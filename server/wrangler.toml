@@ -1,5 +1,5 @@
 name = "wisam-share-signal"
-main = "src/index.js"
+main = "src/index.mjs"
 compatibility_date = "2026-12-18"
 
 [[d1_databases]]
