@@ -103,7 +103,7 @@ export default {
         const rows = await env.DB.prepare(
           "SELECT t.id, t.sender_id, t.receiver_id, t.files_json, t.status, t.created_at, u.username AS other_username " +
           "FROM transfers t JOIN users u ON u.id = " + (box === "outbox" ? "t.receiver_id" : "t.sender_id") +
-          " WHERE " + column + " = ? AND t.created_at >= datetime('now', '-14 days') " +
+          " WHERE " + column + " = ? AND julianday(t.created_at) >= julianday('now', '-14 days') " +
           (box === "inbox" ? "AND t.status IN ('pending','accepted','connecting')" : "AND t.status IN ('pending','accepted','connecting','declined','completed')") +
           " ORDER BY t.created_at DESC LIMIT 100"
         ).bind(payload.sub).all();
