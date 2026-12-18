@@ -51,24 +51,49 @@ function enterApp() {
   connectSocket();
 }
 function logout() {
-  try { state.socket?.close(); } catch {}
-  for (const peer of state.peers.values()) peer.pc.close();
+  // End the previous account session completely before showing the login screen.
+  const oldSocket = state.socket;
+  state.socket = null;
+  if (oldSocket) {
+    oldSocket.onopen = oldSocket.onclose = oldSocket.onerror = oldSocket.onmessage = null;
+    try { oldSocket.close(1000, 'User logged out'); } catch {}
+  }
+  for (const peer of state.peers.values()) {
+    try { peer.channel?.close(); } catch {}
+    try { peer.pc.close(); } catch {}
+  }
+  for (const transfer of state.receiving.values()) {
+    if (transfer?.id) window.wisam?.cancelReceivedFile?.({ id: transfer.id }).catch?.(() => {});
+  }
+  state.token = ''; state.user = null; state.selectedUser = null;
+  state.files = []; state.peers.clear(); state.incoming.clear();
+  state.receiving.clear(); state.receiveQueues.clear();
   localStorage.removeItem('wisam_token'); localStorage.removeItem('wisam_user');
-  state.token = ''; state.user = null; state.peers.clear(); state.incoming.clear();
-  $('appView').classList.add('hidden'); $('authView').classList.remove('hidden'); setStatus(false, 'غير متصل');
+  // Remove every account-specific value from the visible interface.
+  $('profileName').textContent = '—'; $('welcomeName').textContent = '';
+  $('searchInput').value = ''; $('usersList').textContent = 'ابدأ بكتابة اسم مستخدم للبحث.';
+  $('selected').textContent = 'لم يتم اختيار ملفات بعد';
+  $('transferStatus').textContent = 'جاهز لاستقبال طلبك';
+  $('progressBar').style.width = '0%'; $('activityLog').textContent = 'لم تبدأ أي عملية نقل بعد.';
+  setStatus(false, 'غير متصل');
+  $('password').value = ''; $('username').value = '';
+  $('appView').classList.add('hidden'); $('authView').classList.remove('hidden');
 }
 $('logoutButton').addEventListener('click', logout);
 
 function connectSocket() {
   if (!state.api || !state.token) return;
   const wsUrl = state.api.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:') + '/ws?token=' + encodeURIComponent(state.token);
-  state.socket = new WebSocket(wsUrl);
-  state.socket.onopen = () => setStatus(true, 'متصل بخادم الإشارات');
-  state.socket.onclose = () => setStatus(false, 'انقطع الاتصال بالخادم');
-  state.socket.onerror = () => setStatus(false, 'تعذر الاتصال');
-  state.socket.onmessage = event => {
+  const socket = new WebSocket(wsUrl);
+  state.socket = socket;
+  // Ignore late events from a socket belonging to a logged-out account.
+  socket.onopen = () => { if (state.socket === socket && state.token) setStatus(true, 'متصل بخادم الإشارات'); };
+  socket.onclose = () => { if (state.socket === socket) setStatus(false, 'انقطع الاتصال بالخادم'); };
+  socket.onerror = () => { if (state.socket === socket) setStatus(false, 'تعذر الاتصال'); };
+  socket.onmessage = event => {
+    if (state.socket !== socket || !state.token) return;
     let data; try { data = JSON.parse(event.data); } catch { return; }
-    handleSignal(data).catch(err => setActivity('خطأ: ' + err.message));
+    handleSignal(data).catch(err => { if (state.socket === socket) setActivity('خطأ: ' + err.message); });
   };
 }
 function signal(data) {
