@@ -1,0 +1,17 @@
+name = "wisam-share-signal"
+main = "src/index.js"
+compatibility_date = "2026-12-18"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wisam-share-users"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[durable_objects.bindings]]
+name = "SIGNAL"
+class_name = "SignalHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SignalHub"]
