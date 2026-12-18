@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const state = { mode: 'login', api: localStorage.getItem('wisam_api') || 'https://wisam-share-signal.iipswisam.workers.dev', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUsers: new Map(), peers: new Map(), incoming: new Map(), receiving: new Map(), receiveQueues: new Map(), seenTransfers: new Set(), polling: false, pollTimer: null };
+const state = { mode: 'login', api: localStorage.getItem('wisam_api') || 'https://wisam-share-signal.iipswisam.workers.dev', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUsers: new Map(), savedRecipients: [], peers: new Map(), incoming: new Map(), receiving: new Map(), receiveQueues: new Map(), seenTransfers: new Set(), polling: false, pollTimer: null };
 const CHUNK = 48 * 1024;
 let activeMode = 'login';
 
@@ -46,6 +46,7 @@ $('authButton').addEventListener('click', authAction);
 $('password').addEventListener('keydown', e => { if (e.key === 'Enter') authAction(); });
 
 function enterApp() {
+  loadSavedRecipients();
   $('authView').classList.add('hidden'); $('appView').classList.remove('hidden');
   $('profileName').textContent = state.user.username; $('welcomeName').textContent = state.user.username;
   connectSocket();
@@ -68,7 +69,7 @@ function logout() {
     if (transfer?.id) window.wisam?.cancelReceivedFile?.({ id: transfer.id }).catch?.(() => {});
   }
   state.token = ''; state.user = null; state.selectedUsers.clear(); state.seenTransfers.clear();
-  state.files = []; state.peers.clear(); state.incoming.clear();
+  state.files = []; state.savedRecipients = []; state.peers.clear(); state.incoming.clear();
   state.receiving.clear(); state.receiveQueues.clear();
   localStorage.removeItem('wisam_token'); localStorage.removeItem('wisam_user');
   // Reset the complete send/receive workspace; files already saved on disk remain untouched.
@@ -129,6 +130,28 @@ async function searchUsers() {
 $('searchButton').addEventListener('click', searchUsers);
 $('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchUsers(); });
 
+function savedRecipientsKey() { return 'wisam_saved_recipients_' + (state.user?.id || ''); }
+function loadSavedRecipients() {
+  try { state.savedRecipients = JSON.parse(localStorage.getItem(savedRecipientsKey()) || '[]'); } catch { state.savedRecipients = []; }
+  renderSavedRecipients();
+}
+function persistSavedRecipients() { localStorage.setItem(savedRecipientsKey(), JSON.stringify(state.savedRecipients)); }
+function renderSavedRecipients() {
+  const root = $('savedRecipients'); if (!root) return;
+  root.replaceChildren();
+  if (!state.savedRecipients.length) { root.textContent = 'ستظهر هنا الحسابات التي ترسل إليها ملفات.'; return; }
+  for (const user of state.savedRecipients) {
+    const row = document.createElement('div'); row.className = 'user-row';
+    const name = document.createElement('span'); name.textContent = '@' + user.username;
+    const actions = document.createElement('div'); actions.className = 'saved-actions';
+    const choose = document.createElement('button'); choose.className = 'secondary'; choose.textContent = 'اختيار';
+    choose.addEventListener('click', () => { state.selectedUsers.clear(); state.selectedUsers.set(user.id, user); $('usersList').textContent = 'المستلم المحدد من القائمة المحفوظة: @' + user.username; setActivity('تم اختيار @' + user.username + ' من المستلمين المحفوظين.'); });
+    const remove = document.createElement('button'); remove.className = 'remove-saved'; remove.textContent = 'حذف';
+    remove.addEventListener('click', () => { state.savedRecipients = state.savedRecipients.filter(x => x.id !== user.id); persistSavedRecipients(); renderSavedRecipients(); });
+    actions.append(choose, remove); row.append(name, actions); root.append(row);
+  }
+}
+
 async function chooseFiles() {
   const files = await window.wisam.selectFiles();
   if (!files.length) return;
@@ -187,7 +210,7 @@ async function startRequest() {
   try {
     const response = await fetch(state.api + '/api/transfers', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + state.token }, body: JSON.stringify({ recipient: recipients[0], files: state.files.map(({name,size})=>({name,size})) }) });
     const data = await response.json(); if (!response.ok) throw new Error(data.error || 'تعذر إنشاء طلبات الإرسال');
-    $('transferStatus').textContent = 'تم تسجيل طلب الإرسال إلى المستلم المحدد.';
+    const chosen = state.selectedUsers.get(recipients[0]);\n    if (chosen && !state.savedRecipients.some(x => x.id === chosen.id)) { state.savedRecipients.unshift({ id: chosen.id, username: chosen.username }); persistSavedRecipients(); renderSavedRecipients(); }\n    $('transferStatus').textContent = 'تم تسجيل طلب الإرسال إلى المستلم المحدد.';
     setActivity('طلبات الإرسال محفوظة. ستبدأ عملية النقل عند اتصال المستلمين وموافقتهم، بشرط بقاء الملفات متاحة على جهاز المرسل.');
   } catch (error) { setActivity(error.message); }
 }
