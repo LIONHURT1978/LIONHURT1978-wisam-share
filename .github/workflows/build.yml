@@ -52,6 +52,8 @@ jobs:
         run: npm install
       - name: Generate Android project
         run: npx cap add android
+      - name: Install native Android gallery saving
+        run: bash scripts/install-gallery-bridge.sh
       - name: Sync web app to Android
         run: npx cap sync android
       - name: Build Android APK
