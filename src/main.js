@@ -44,7 +44,7 @@ ipcMain.handle('read-file-chunk', async (_event, { id, offset, length }) => {
   } finally { await handle.close(); }
 });
 ipcMain.handle('begin-received-file', async (_event, { name }) => {
-  const safeName = path.basename(String(name || 'received-file')).replace(/[<>:"\\/\\\\|?*]/g, '_').slice(0, 180) || 'received-file';
+  const safeName = path.basename(String(name || 'received-file')).split('').map(ch => '<>:"/\\\\|?*'.includes(ch) ? '_' : ch).join('').slice(0, 180) || 'received-file';
   const result = await dialog.showSaveDialog({ defaultPath: safeName, title: 'حفظ الملف المستلم' });
   if (result.canceled || !result.filePath) return null;
   await fsp.writeFile(result.filePath, Buffer.alloc(0));
