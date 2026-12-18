@@ -79,15 +79,29 @@ export default {
         const id = env.SIGNAL.idFromName("global-hub");
         return env.SIGNAL.get(id).fetch(new Request("https://signal.internal/connect", { headers: { Upgrade: "websocket", "x-user-id": payload.sub, "x-username": payload.username } }));
       }
-      if (url.pathname === "/health") return json({
-        ok: true,
-        service: "WISAM SHARE signaling",
-        config: {
-          database: !!env.DB,
-          authSecret: typeof env.AUTH_SECRET === "string" && env.AUTH_SECRET.trim().length >= 32,
-          signaling: !!env.SIGNAL
+      if (url.pathname === "/health") {
+        let databaseSchema = false;
+        let databaseError = null;
+        if (env.DB) {
+          try {
+            await env.DB.prepare("SELECT id, username, password_hash, password_salt FROM users LIMIT 0").all();
+            databaseSchema = true;
+          } catch (error) {
+            databaseError = String(error?.message || error).slice(0, 180);
+          }
         }
-      });
+        return json({
+          ok: !!env.DB && databaseSchema && typeof env.AUTH_SECRET === "string" && env.AUTH_SECRET.trim().length >= 32 && !!env.SIGNAL,
+          service: "WISAM SHARE signaling",
+          config: {
+            database: !!env.DB,
+            databaseSchema,
+            authSecret: typeof env.AUTH_SECRET === "string" && env.AUTH_SECRET.trim().length >= 32,
+            signaling: !!env.SIGNAL
+          },
+          ...(databaseError ? { databaseError } : {})
+        });
+      }
       return json({ error: "Not found" }, 404);
     } catch (error) {
       return json({ error: "حدث خطأ في الخادم", detail: String(error?.message || error) }, 500);
