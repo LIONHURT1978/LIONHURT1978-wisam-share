@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const state = { mode: 'login', api: localStorage.getItem('wisam_api') || '', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUser: null, peers: new Map(), incoming: new Map(), receiving: new Map() };
+const state = { mode: 'login', api: localStorage.getItem('wisam_api') || '', token: localStorage.getItem('wisam_token') || '', user: JSON.parse(localStorage.getItem('wisam_user') || 'null'), files: [], socket: null, selectedUser: null, peers: new Map(), incoming: new Map(), receiving: new Map(), receiveQueues: new Map() };
 const CHUNK = 48 * 1024;
 let activeMode = 'login';
 
@@ -98,10 +98,10 @@ async function chooseFiles() {
   state.files = files;
   $('selected').textContent = files.map(f => f.name + ' (' + formatBytes(f.size) + ')').join('، ');
   $('transferStatus').textContent = 'تم اختيار ' + files.length + ' ملف — ' + formatBytes(files.reduce((n,f)=>n+f.size,0));
-  if (state.selectedUser) startRequest();
-  else setActivity('تم اختيار الملفات. ابحث عن المستلم واختره لإرسال طلب المشاركة.');
+  setActivity(state.selectedUser ? 'تم اختيار الملفات والمستلم. اضغط «إرسال طلب الاستلام» للمتابعة.' : 'تم اختيار الملفات. ابحث عن المستلم واختره ثم اضغط إرسال طلب الاستلام.');
 }
 $('chooseFiles').addEventListener('click', chooseFiles);
+$('sendRequest').addEventListener('click', startRequest);
 
 function startRequest() {
   if (!state.selectedUser) return setActivity('اختر مستخدماً من نتائج البحث أولاً.');
@@ -133,7 +133,7 @@ function configureChannel(channel, userId, username, sender) {
     setActivity('تم إنشاء اتصال مباشر مشفر مع @' + username + '.');
     if (sender) sendFiles(channel).catch(err => setActivity('تعذر إرسال الملفات: ' + err.message));
   };
-  channel.onmessage = event => receiveData(event.data, userId, username).catch(err => setActivity('خطأ في الاستلام: ' + err.message));
+  channel.onmessage = event => {\n    const previous = state.receiveQueues.get(userId) || Promise.resolve();\n    const next = previous.then(() => receiveData(event.data, userId, username)).catch(err => setActivity('خطأ في الاستلام: ' + err.message));\n    state.receiveQueues.set(userId, next);\n  };
   channel.onerror = () => setActivity('حدث خطأ في قناة نقل الملفات.');
   channel.onclose = () => setActivity('انتهى الاتصال مع @' + username + '.');
 }
