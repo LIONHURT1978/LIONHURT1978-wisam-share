@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220"><meta name="description" content="WISAM SHARE - مشاركة الملفات بين الهاتف والحاسوب">
+<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css">
+<title>WISAM SHARE</title>
+</head>
+<body>
+<header><div class="logo">W</div><div><b>WISAM SHARE</b><small>مشاركة الملفات بين أجهزتك</small></div><button id="logout" class="ghost hidden">خروج</button></header>
+<main>
+<section id="auth" class="card">
+<div class="tabs"><button id="loginTab" class="active">تسجيل الدخول</button><button id="registerTab">إنشاء حساب</button></div>
+<label>عنوان خادم WISAM SHARE</label><input id="api" dir="ltr" value="https://wisam-share-signal.iipswisam.workers.dev">
+<label>اسم المستخدم</label><input id="username" dir="ltr" autocomplete="username" placeholder="اسم المستخدم">
+<label>كلمة المرور</label><input id="password" type="password" autocomplete="current-password" placeholder="10 أحرف على الأقل">
+<button id="authBtn" class="primary">تسجيل الدخول</button><p id="authMsg" class="msg"></p>
+</section>
+<section id="home" class="hidden">
+<div class="status"><i id="dot"></i><span id="connection">غير متصل</span></div>
+<div class="card"><h2>إرسال الملفات</h2><p>ابحث عن المستخدم الذي تريد إرسال الملفات إليه.</p><div class="line"><input id="search" dir="ltr" placeholder="اسم المستخدم"><button id="searchBtn" class="secondary">بحث</button></div><div id="users"></div>
+<label class="filepick">＋ اختيار ملفات من الهاتف<input id="files" type="file" multiple></label><div id="picked" class="picked">لم يتم اختيار ملفات</div><button id="send" class="primary">إرسال طلب الاستلام</button><div class="progress"><span id="bar"></span></div><p id="transferMsg" class="msg"></p></div>
+<div class="card"><h2>النشاط</h2><p id="activity">جاهز للمشاركة.</p><div id="received"></div></div>
+</section>
+</main>
+<script src="app.js"></script>
+</body></html>
