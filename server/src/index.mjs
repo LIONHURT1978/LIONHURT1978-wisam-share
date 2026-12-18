@@ -124,7 +124,7 @@ export default {
         if (!payload) return json({ error: "انتهت الجلسة، سجل الدخول مجدداً" }, 401);
         const { id } = await request.json();
         if (typeof id !== "string") return json({ error: "طلب غير صالح" }, 400);
-        const result = await env.DB.prepare("UPDATE transfers SET status = 'connecting', updated_at = ? WHERE id = ? AND sender_id = ? AND status = 'accepted'")
+        const result = await env.DB.prepare("UPDATE transfers SET status = 'connecting', updated_at = ? WHERE id = ? AND sender_id = ? AND status IN ('accepted','connecting')")
           .bind(new Date().toISOString(), id, payload.sub).run();
         if (!result.meta?.changes) return json({ error: "لم تتم الموافقة على الطلب أو تمت معالجته" }, 409);
         return json({ ok: true });
