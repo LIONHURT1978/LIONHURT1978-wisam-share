@@ -8,7 +8,7 @@ const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).repl
 const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 async function derive(password, salt) {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  return b64u(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: fromB64u(salt), iterations: 210000, hash: "SHA-256" }, key, 256));
+  return b64u(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: fromB64u(salt), iterations: 100000, hash: "SHA-256" }, key, 256));
 }
 async function sign(data, secret) {
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
