@@ -38,6 +38,8 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type, authorization", "access-control-allow-methods": "GET, POST, OPTIONS" } });
     try {
       if (url.pathname === "/api/register" && request.method === "POST") {
+        if (!env.DB) return json({ error: "إعداد الخادم ناقص: ربط قاعدة البيانات DB غير موجود في Cloudflare." }, 503);
+        if (typeof env.AUTH_SECRET !== "string" || env.AUTH_SECRET.trim().length < 32) return json({ error: "إعداد الخادم ناقص: أضف AUTH_SECRET كـ Secret بطول 32 حرفاً على الأقل في Cloudflare Worker." }, 503);
         const { username, password } = await request.json();
         const name = String(username || "").trim().toLowerCase();
         if (!/^[a-z0-9_]{3,24}$/.test(name)) return json({ error: "اسم المستخدم يجب أن يكون 3-24 حرفاً إنجليزياً أو رقماً أو _" }, 400);
@@ -45,11 +47,16 @@ export default {
         const id = crypto.randomUUID(), salt = b64u(crypto.getRandomValues(new Uint8Array(16)));
         const hash = await derive(password, salt);
         try { await env.DB.prepare("INSERT INTO users (id, username, password_hash, password_salt) VALUES (?, ?, ?, ?)").bind(id, name, hash, salt).run(); }
-        catch { return json({ error: "اسم المستخدم مستخدم مسبقاً" }, 409); }
+        catch (error) {
+          if (/unique|constraint/i.test(String(error?.message || error))) return json({ error: "اسم المستخدم مستخدم مسبقاً" }, 409);
+          throw error;
+        }
         const user = { id, username: name };
         return json({ token: await issueToken(user, env.AUTH_SECRET), user });
       }
       if (url.pathname === "/api/login" && request.method === "POST") {
+        if (!env.DB) return json({ error: "إعداد الخادم ناقص: ربط قاعدة البيانات DB غير موجود في Cloudflare." }, 503);
+        if (typeof env.AUTH_SECRET !== "string" || env.AUTH_SECRET.trim().length < 32) return json({ error: "إعداد الخادم ناقص: أضف AUTH_SECRET كـ Secret بطول 32 حرفاً على الأقل في Cloudflare Worker." }, 503);
         const { username, password } = await request.json();
         const name = String(username || "").trim().toLowerCase();
         const row = await env.DB.prepare("SELECT id, username, password_hash, password_salt FROM users WHERE username = ?").bind(name).first();
@@ -72,7 +79,15 @@ export default {
         const id = env.SIGNAL.idFromName("global-hub");
         return env.SIGNAL.get(id).fetch(new Request("https://signal.internal/connect", { headers: { Upgrade: "websocket", "x-user-id": payload.sub, "x-username": payload.username } }));
       }
-      if (url.pathname === "/health") return json({ ok: true, service: "WISAM SHARE signaling" });
+      if (url.pathname === "/health") return json({
+        ok: true,
+        service: "WISAM SHARE signaling",
+        config: {
+          database: !!env.DB,
+          authSecret: typeof env.AUTH_SECRET === "string" && env.AUTH_SECRET.trim().length >= 32,
+          signaling: !!env.SIGNAL
+        }
+      });
       return json({ error: "Not found" }, 404);
     } catch (error) {
       return json({ error: "حدث خطأ في الخادم", detail: String(error?.message || error) }, 500);
